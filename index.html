@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Aeldari Companion</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            gold: { 400: '#e8b230', 500: '#d4a017', 600: '#b8860b' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none !important; }
+    * { -webkit-tap-highlight-color: transparent; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+    body { overscroll-behavior: none; }
+    .fade-in { animation: fadeIn 0.15s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }
+    .wound-bar { transition: width 0.3s ease; }
+    input[type="checkbox"] { accent-color: #22d3ee; width: 20px; height: 20px; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen select-none">
+
+<div x-data="game()" x-init="init()" x-cloak>
+
+  <!-- ===== TOP BAR ===== -->
+  <header class="sticky top-0 z-50 bg-gray-900/95 backdrop-blur border-b border-gray-800 px-3 py-2">
+    <div class="max-w-7xl mx-auto space-y-2">
+
+      <!-- Row 1: Title + Round + Turn -->
+      <div class="flex items-center justify-between">
+        <h1 class="text-base font-bold text-gold-400 tracking-wide">AELDARI COMPANION</h1>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5 bg-gray-800 rounded-lg px-2 py-1">
+            <span class="text-xs text-gray-400 uppercase">Round</span>
+            <button @click="round = Math.max(1, round-1)" class="w-7 h-7 rounded bg-gray-700 hover:bg-gray-600 text-lg font-bold">−</button>
+            <span class="text-xl font-bold w-6 text-center" x-text="round"></span>
+            <button @click="round++" class="w-7 h-7 rounded bg-gray-700 hover:bg-gray-600 text-lg font-bold">+</button>
+          </div>
+          <button @click="toggleTurn()"
+                  :class="isMyTurn ? 'bg-cyan-700 hover:bg-cyan-600' : 'bg-orange-700 hover:bg-orange-600'"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors">
+            <span x-text="isMyTurn ? 'Your Turn' : 'Opponent'"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Phase tabs -->
+      <div class="flex gap-1">
+        <template x-for="(p, i) in phases" :key="i">
+          <button @click="phase = i; autosave()"
+                  :class="phase === i
+                    ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-900/50'
+                    : (i < phase ? 'bg-gray-700 text-gray-300' : 'bg-gray-800 text-gray-500 hover:bg-gray-700')"
+                  class="flex-1 py-2.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all"
+                  x-text="p">
+          </button>
+        </template>
+      </div>
+
+      <!-- Row 3: CP + VP -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <!-- Player CP -->
+          <div class="flex items-center gap-1 bg-gray-800/50 rounded px-2 py-0.5">
+            <span class="text-xs text-cyan-400 font-semibold">CP</span>
+            <button @click="playerCP = Math.max(0, playerCP-1); autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">−</button>
+            <span class="font-bold text-cyan-300 w-5 text-center text-sm" x-text="playerCP"></span>
+            <button @click="playerCP++; autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">+</button>
+          </div>
+          <!-- Opponent CP -->
+          <div class="flex items-center gap-1 bg-gray-800/50 rounded px-2 py-0.5">
+            <span class="text-xs text-orange-400 font-semibold">Opp</span>
+            <button @click="opponentCP = Math.max(0, opponentCP-1); autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">−</button>
+            <span class="font-bold text-orange-300 w-5 text-center text-sm" x-text="opponentCP"></span>
+            <button @click="opponentCP++; autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">+</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <!-- Player VP -->
+          <div class="flex items-center gap-1 bg-gray-800/50 rounded px-2 py-0.5">
+            <span class="text-xs text-emerald-400 font-semibold">VP</span>
+            <button @click="playerVP = Math.max(0, playerVP-1); autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">−</button>
+            <span class="font-bold text-emerald-300 w-5 text-center text-sm" x-text="playerVP"></span>
+            <button @click="playerVP++; autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">+</button>
+          </div>
+          <!-- Opponent VP -->
+          <div class="flex items-center gap-1 bg-gray-800/50 rounded px-2 py-0.5">
+            <span class="text-xs text-rose-400 font-semibold">Opp VP</span>
+            <button @click="opponentVP = Math.max(0, opponentVP-1); autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">−</button>
+            <span class="font-bold text-rose-300 w-5 text-center text-sm" x-text="opponentVP"></span>
+            <button @click="opponentVP++; autosave()" class="w-6 h-6 rounded bg-gray-700 text-sm font-bold">+</button>
+          </div>
+        </div>
+        <div class="flex gap-1.5">
+          <button @click="saveGame()" class="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-400">Save</button>
+          <button @click="resetGame()" class="px-2 py-1 rounded bg-gray-800 hover:bg-red-900 text-xs text-gray-400">Reset</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== MAIN CONTENT ===== -->
+  <main class="max-w-7xl mx-auto p-3 grid grid-cols-1 lg:grid-cols-5 gap-3">
+
+    <!-- LEFT COLUMN: Strands + Phase Checklist + Quick Ref -->
+    <div class="lg:col-span-2 space-y-3">
+
+      <!-- Strands of Fate -->
+      <section class="bg-gray-900 rounded-xl border border-gray-800 p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-bold text-gold-400 uppercase tracking-wider">Strands of Fate</h2>
+          <div class="flex items-center gap-2">
+            <label class="text-xs text-gray-500">Dice:</label>
+            <input type="number" x-model.number="strandsCount" min="1" max="20"
+                   class="w-12 bg-gray-800 border border-gray-700 rounded px-1 py-0.5 text-xs text-center text-gray-300">
+            <button @click="rollStrands()"
+                    class="px-3 py-1.5 rounded-lg bg-gold-600 hover:bg-gold-500 text-xs font-bold text-gray-950 uppercase">
+              Roll
+            </button>
+          </div>
+        </div>
+
+        <!-- Dice display -->
+        <div x-show="strandsPool.length > 0" class="space-y-2 fade-in">
+          <!-- Selection mode -->
+          <template x-if="strandsMode === 'selecting'">
+            <div>
+              <p class="text-xs text-gray-400 mb-2">Tap dice to keep/discard, then confirm:</p>
+              <div class="flex flex-wrap gap-2 mb-2">
+                <template x-for="(d, i) in strandsPool" :key="i">
+                  <button @click="d.kept = !d.kept"
+                          :class="d.kept ? 'bg-gold-600 text-gray-950 ring-2 ring-gold-400' : 'bg-gray-700 text-gray-500'"
+                          class="w-10 h-10 rounded-lg text-lg font-bold transition-all"
+                          x-text="d.value">
+                  </button>
+                </template>
+              </div>
+              <button @click="confirmStrands()" class="px-3 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-xs font-bold">
+                Confirm Selection
+              </button>
+            </div>
+          </template>
+
+          <!-- Ready mode: show kept dice -->
+          <template x-if="strandsMode === 'ready'">
+            <div>
+              <p class="text-xs text-gray-400 mb-2">Tap a die to use it:</p>
+              <div class="flex flex-wrap gap-2">
+                <template x-for="(d, i) in strandsPool" :key="i">
+                  <button x-show="!d.used" @click="d.used = true; autosave()"
+                          class="w-10 h-10 rounded-lg text-lg font-bold bg-gold-600 text-gray-950 hover:bg-gold-500 transition-all"
+                          x-text="d.value">
+                  </button>
+                </template>
+                <span x-show="strandsPool.filter(d => !d.used).length === 0" class="text-xs text-gray-500 italic py-2">
+                  All fate dice used
+                </span>
+              </div>
+            </div>
+          </template>
+        </div>
+        <p x-show="strandsPool.length === 0" class="text-xs text-gray-600 italic">Roll at the start of each battle round</p>
+      </section>
+
+      <!-- Phase Checklist -->
+      <section class="bg-gray-900 rounded-xl border border-gray-800 p-3">
+        <h2 class="text-sm font-bold text-cyan-400 uppercase tracking-wider mb-2">
+          <span x-text="phases[phase]"></span> Phase
+        </h2>
+        <div class="space-y-1">
+          <template x-for="item in currentChecklist" :key="item.id">
+            <label class="flex items-start gap-2.5 p-2 rounded-lg cursor-pointer hover:bg-gray-800/50 transition-colors">
+              <input type="checkbox" :checked="checked[item.id]" @change="checked[item.id] = $event.target.checked"
+                     class="mt-0.5 flex-shrink-0">
+              <span :class="checked[item.id] ? 'line-through text-gray-600' : ''" class="text-sm leading-snug">
+                <span x-text="item.text"></span>
+                <span x-show="item.aeldari" class="ml-1 text-gold-400 text-xs font-semibold">[Aeldari]</span>
+                <span x-show="item.tip" class="block text-xs text-gray-500 mt-0.5" x-text="item.tip"></span>
+              </span>
+            </label>
+          </template>
+        </div>
+        <!-- Phase nav -->
+        <div class="flex justify-between mt-3 pt-2 border-t border-gray-800">
+          <button @click="prevPhase()" :disabled="phase === 0"
+                  :class="phase === 0 ? 'opacity-30' : 'hover:bg-gray-700'"
+                  class="px-4 py-2 rounded-lg bg-gray-800 text-sm font-semibold">
+            Previous
+          </button>
+          <button x-show="phase < 4" @click="nextPhase()"
+                  class="px-4 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-sm font-semibold">
+            Next Phase
+          </button>
+          <button x-show="phase === 4" @click="endTurn()"
+                  class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-sm font-semibold">
+            End Turn
+          </button>
+        </div>
+      </section>
+
+      <!-- Quick Reference -->
+      <section class="bg-gray-900 rounded-xl border border-gray-800 p-3">
+        <button @click="showRef = !showRef" class="flex items-center justify-between w-full">
+          <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider">Quick Reference</h2>
+          <span class="text-gray-500 text-xs" x-text="showRef ? '▲' : '▼'"></span>
+        </button>
+        <div x-show="showRef" class="mt-3 space-y-3 fade-in">
+          <!-- Wound Roll -->
+          <div>
+            <h3 class="text-xs font-bold text-gray-300 mb-1 uppercase">Wound Roll Required</h3>
+            <div class="text-xs text-gray-400 space-y-0.5 bg-gray-800 rounded-lg p-2">
+              <div class="flex justify-between"><span>S &ge; 2&times;T</span><span class="text-emerald-400 font-bold">2+</span></div>
+              <div class="flex justify-between"><span>S &gt; T</span><span class="text-emerald-300 font-bold">3+</span></div>
+              <div class="flex justify-between"><span>S = T</span><span class="text-amber-300 font-bold">4+</span></div>
+              <div class="flex justify-between"><span>S &lt; T</span><span class="text-orange-400 font-bold">5+</span></div>
+              <div class="flex justify-between"><span>S &le; &frac12;T</span><span class="text-red-400 font-bold">6+</span></div>
+            </div>
+          </div>
+          <!-- Common Strats -->
+          <div>
+            <h3 class="text-xs font-bold text-gray-300 mb-1 uppercase">Core Stratagems (1 CP each)</h3>
+            <div class="text-xs text-gray-400 space-y-1 bg-gray-800 rounded-lg p-2">
+              <div><span class="text-cyan-400 font-semibold">Command Re-roll:</span> Re-roll one hit, wound, damage, save, or Advance/Charge roll</div>
+              <div><span class="text-cyan-400 font-semibold">Epic Challenge:</span> Your character fights first vs enemy character</div>
+              <div><span class="text-cyan-400 font-semibold">Counter-offensive:</span> Fight with a unit after an enemy unit fights</div>
+              <div><span class="text-cyan-400 font-semibold">Insane Bravery:</span> Auto-pass a Battle-shock test</div>
+              <div><span class="text-cyan-400 font-semibold">Fire Overwatch:</span> Shoot at an enemy that charged (hits on 6s only)</div>
+              <div><span class="text-cyan-400 font-semibold">Go to Ground:</span> +1 to save for a unit being shot at</div>
+            </div>
+          </div>
+          <!-- Aeldari tips -->
+          <div>
+            <h3 class="text-xs font-bold text-gold-400 mb-1 uppercase">Aeldari Reminders</h3>
+            <div class="text-xs text-gray-400 space-y-1 bg-gray-800 rounded-lg p-2">
+              <div>All <span class="text-gold-400">Shuriken</span> weapons have <strong>Sustained Hits 1</strong></div>
+              <div><span class="text-gold-400">Strands of Fate</span> dice can replace ANY single die roll</div>
+              <div><span class="text-gold-400">Phoenix Lords</span> grant Aspect Shrine Tokens to their aspect units</div>
+              <div><span class="text-gold-400">Howling Banshees</span> prevent Overwatch on their charge</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT COLUMN: Unit Roster -->
+    <div class="lg:col-span-3 space-y-2">
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="text-sm font-bold text-gray-400 uppercase tracking-wider">Army Roster</h2>
+        <span class="text-xs text-gray-600">2,000 pts &middot; Aspect Host</span>
+      </div>
+
+      <!-- Unit sections -->
+      <template x-for="section in unitSections" :key="section.label">
+        <div class="space-y-1.5">
+          <h3 class="text-xs font-bold uppercase tracking-widest px-1"
+              :class="section.color" x-text="section.label"></h3>
+          <template x-for="unit in section.units" :key="unit.id">
+            <div class="bg-gray-900 rounded-xl border transition-colors"
+                 :class="unit.currentWounds <= 0 ? 'border-red-900/50 opacity-50' : (unit.battleShocked ? 'border-amber-700' : 'border-gray-800')">
+
+              <!-- Collapsed row -->
+              <button @click="expandedUnit = (expandedUnit === unit.id ? null : unit.id)"
+                      class="w-full flex items-center gap-2 p-2.5 text-left">
+                <span class="text-gray-500 text-xs" x-text="expandedUnit === unit.id ? '▼' : '▶'"></span>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-semibold text-sm truncate" x-text="unit.name"></span>
+                    <span x-show="unit.warlord" class="text-xs bg-red-900 text-red-300 px-1.5 rounded font-bold">WL</span>
+                    <span x-show="unit.battleShocked" class="text-xs bg-amber-900 text-amber-300 px-1.5 rounded font-bold">SHOCKED</span>
+                    <span x-show="unit.currentWounds <= 0" class="text-xs bg-red-900 text-red-300 px-1.5 rounded font-bold">DESTROYED</span>
+                  </div>
+                  <span class="text-xs text-gray-500" x-text="unit.points + ' pts'"></span>
+                </div>
+                <!-- Wound bar -->
+                <div class="flex items-center gap-2 flex-shrink-0">
+                  <span class="text-xs font-mono" :class="unit.currentWounds <= 0 ? 'text-red-500' : 'text-gray-400'"
+                        x-text="unit.currentWounds + '/' + unit.maxWounds + 'W'"></span>
+                  <div class="w-20 h-2.5 bg-gray-700 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full wound-bar"
+                         :class="woundColor(unit)"
+                         :style="'width:' + woundPercent(unit) + '%'"></div>
+                  </div>
+                </div>
+              </button>
+
+              <!-- Expanded details -->
+              <div x-show="expandedUnit === unit.id" class="px-3 pb-3 space-y-2 fade-in">
+                <!-- Wound controls -->
+                <div class="flex items-center gap-2 py-1">
+                  <button @click="damageUnit(unit, 1)" class="h-9 px-3 rounded-lg bg-red-900 hover:bg-red-800 text-sm font-bold">
+                    −1 Wound
+                  </button>
+                  <button @click="damageUnit(unit, unit.woundsPerModel)" x-show="unit.woundsPerModel > 1"
+                          class="h-9 px-3 rounded-lg bg-red-900/70 hover:bg-red-800 text-xs font-bold">
+                    Kill Model
+                  </button>
+                  <button @click="healUnit(unit, 1)" class="h-9 px-3 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-sm font-bold">
+                    +1 Wound
+                  </button>
+                  <button @click="healUnit(unit, unit.maxWounds)" class="h-9 px-3 rounded-lg bg-emerald-900/70 hover:bg-emerald-800 text-xs font-bold">
+                    Full
+                  </button>
+                  <button @click="unit.battleShocked = !unit.battleShocked; autosave()"
+                          :class="unit.battleShocked ? 'bg-amber-700' : 'bg-gray-700 hover:bg-gray-600'"
+                          class="h-9 px-3 rounded-lg text-xs font-bold ml-auto">
+                    Battle-shock
+                  </button>
+                </div>
+
+                <!-- Stats line -->
+                <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs bg-gray-800 rounded-lg p-2">
+                  <span><strong class="text-gray-400">M</strong> <span x-text="unit.stats.M"></span></span>
+                  <span><strong class="text-gray-400">T</strong> <span x-text="unit.stats.T"></span></span>
+                  <span><strong class="text-gray-400">Sv</strong> <span x-text="unit.stats.Sv"></span></span>
+                  <span x-show="unit.stats.InvSv"><strong class="text-gray-400">Inv</strong> <span x-text="unit.stats.InvSv"></span></span>
+                  <span><strong class="text-gray-400">W</strong> <span x-text="unit.stats.W"></span></span>
+                  <span><strong class="text-gray-400">Ld</strong> <span x-text="unit.stats.Ld"></span></span>
+                  <span><strong class="text-gray-400">OC</strong> <span x-text="unit.stats.OC"></span></span>
+                  <span><strong class="text-gray-400">Models</strong> <span x-text="unit.modelCount"></span></span>
+                </div>
+
+                <!-- Weapons table -->
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs">
+                    <thead>
+                      <tr class="text-gray-500 border-b border-gray-800">
+                        <th class="text-left py-1 pr-2">Weapon</th>
+                        <th class="text-center px-1">Rng</th>
+                        <th class="text-center px-1">A</th>
+                        <th class="text-center px-1">Skill</th>
+                        <th class="text-center px-1">S</th>
+                        <th class="text-center px-1">AP</th>
+                        <th class="text-center px-1">D</th>
+                        <th class="text-left pl-2">Keywords</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="w in unit.weapons" :key="w.name">
+                        <tr class="border-b border-gray-800/50">
+                          <td class="py-1 pr-2 font-semibold" :class="w.type === 'melee' ? 'text-red-400' : 'text-cyan-400'" x-text="w.name"></td>
+                          <td class="text-center px-1 text-gray-400" x-text="w.range || 'Melee'"></td>
+                          <td class="text-center px-1" x-text="w.A"></td>
+                          <td class="text-center px-1" x-text="w.skill"></td>
+                          <td class="text-center px-1" x-text="w.S"></td>
+                          <td class="text-center px-1" x-text="w.AP"></td>
+                          <td class="text-center px-1" x-text="w.D"></td>
+                          <td class="text-left pl-2 text-gray-500 text-[10px]" x-text="w.keywords || '—'"></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- Abilities -->
+                <div x-show="unit.abilities.length > 0">
+                  <h4 class="text-xs font-bold text-gray-400 uppercase mb-1">Abilities</h4>
+                  <div class="space-y-0.5">
+                    <template x-for="a in unit.abilities" :key="a">
+                      <p class="text-xs text-gray-400 bg-gray-800 rounded px-2 py-1" x-text="a"></p>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+  </main>
+
+  <!-- Autosave indicator -->
+  <div x-show="showSaved" x-transition.opacity class="fixed bottom-4 right-4 bg-emerald-900 text-emerald-300 text-xs px-3 py-1.5 rounded-lg">
+    Game saved
+  </div>
+</div>
+
+<script>
+function game() {
+  const PHASES = ['Command', 'Movement', 'Shooting', 'Charge', 'Fight'];
+
+  // ====== UNIT DATA (your Aeldari Aspect Host 2000pts) ======
+  // NOTE: Stats are approximate for 10th Edition. Verify against your codex/datasheet cards.
+  const UNITS = [
+    // --- CHARACTERS ---
+    {
+      id: 1, name: 'Farseer', section: 'characters', points: 70,
+      modelCount: 1, woundsPerModel: 4,
+      stats: { M: '7"', T: 3, Sv: '6+', InvSv: '4++', W: 4, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Eldritch Storm', type: 'ranged', range: '24"', A: 'D6', skill: '3+', S: 6, AP: '-2', D: 'D3', keywords: 'Blast, Psychic' },
+        { name: 'Shuriken Pistol', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Witchblade', type: 'melee', A: 2, skill: '3+', S: 3, AP: '-1', D: 2, keywords: 'Anti-vehicle 4+, Psychic' },
+      ],
+      abilities: ['Runes of the Farseer: Once per turn, re-roll one hit or wound roll for a friendly unit within 12"'],
+    },
+    {
+      id: 2, name: 'Fuegan', section: 'characters', points: 120, warlord: true,
+      modelCount: 1, woundsPerModel: 5,
+      stats: { M: '7"', T: 3, Sv: '2+', InvSv: '4++', W: 5, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Searsong', type: 'ranged', range: '18"', A: 2, skill: '2+', S: 12, AP: '-4', D: 'D6+2', keywords: 'Melta 4' },
+        { name: 'Fire Axe', type: 'melee', A: 5, skill: '2+', S: 6, AP: '-3', D: 2, keywords: '' },
+      ],
+      abilities: [
+        'Phoenix Lord: 4+ Feel No Pain',
+        'Burning Lance: Fire Dragon units within 6" get +1 to wound vs Vehicles/Monsters',
+      ],
+    },
+    {
+      id: 3, name: 'Jain Zar', section: 'characters', points: 120,
+      modelCount: 1, woundsPerModel: 5,
+      stats: { M: '8"', T: 3, Sv: '2+', InvSv: '4++', W: 5, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Silent Death', type: 'ranged', range: '12"', A: 6, skill: '2+', S: 6, AP: '-2', D: 2, keywords: 'Assault' },
+        { name: 'Blade of Destruction', type: 'melee', A: 6, skill: '2+', S: 5, AP: '-3', D: 2, keywords: '' },
+      ],
+      abilities: [
+        'Phoenix Lord: 4+ Feel No Pain',
+        'War Shout: Enemy units within 6" get -1 to hit in melee',
+        'Howling Banshees within 6" prevent Overwatch',
+      ],
+    },
+    {
+      id: 4, name: 'Lhykhis', section: 'characters', points: 135,
+      modelCount: 1, woundsPerModel: 5,
+      stats: { M: '7"', T: 3, Sv: '2+', InvSv: '4++', W: 5, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Brood Twain', type: 'ranged', range: '12"', A: 4, skill: '2+', S: 6, AP: '-1', D: 1, keywords: 'Devastating Wounds' },
+        { name: "Spider's Fangs", type: 'ranged', range: '12"', A: 2, skill: '2+', S: 5, AP: '0', D: 1, keywords: '' },
+        { name: 'Weaverender', type: 'melee', A: 5, skill: '2+', S: 5, AP: '-2', D: 2, keywords: '' },
+      ],
+      abilities: [
+        'Phoenix Lord: 4+ Feel No Pain',
+        'Warp Spider Phoenix Lord — verify abilities against datasheet',
+      ],
+    },
+    {
+      id: 5, name: 'Maugan Ra', section: 'characters', points: 100,
+      modelCount: 1, woundsPerModel: 5,
+      stats: { M: '7"', T: 3, Sv: '2+', InvSv: '4++', W: 5, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Maugetar (ranged)', type: 'ranged', range: '36"', A: 6, skill: '2+', S: 7, AP: '-1', D: 2, keywords: 'Devastating Wounds' },
+        { name: 'Maugetar (melee)', type: 'melee', A: 5, skill: '2+', S: 6, AP: '-1', D: 2, keywords: '' },
+      ],
+      abilities: [
+        'Phoenix Lord: 4+ Feel No Pain',
+        'Dark Reapers within 6" ignore cover',
+      ],
+    },
+    {
+      id: 6, name: 'Spiritseer', section: 'characters', points: 65,
+      modelCount: 1, woundsPerModel: 3,
+      stats: { M: '7"', T: 3, Sv: '6+', InvSv: '4++', W: 3, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Shuriken Pistol', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Witch Staff', type: 'melee', A: 2, skill: '3+', S: 3, AP: '-1', D: 'D3', keywords: 'Anti-infantry 2+, Psychic' },
+      ],
+      abilities: [
+        'Spirit Mark: Select one enemy unit within 12" — Wraith units re-roll wounds against it',
+      ],
+    },
+
+    // --- BATTLELINE ---
+    {
+      id: 7, name: 'Guardian Defenders', section: 'battleline', points: 100,
+      modelCount: 11, woundsPerModel: 1,
+      stats: { M: '7"', T: 3, Sv: '4+', InvSv: null, W: 1, Ld: '6+', OC: 2 },
+      weapons: [
+        { name: 'Shuriken Catapult (x10)', type: 'ranged', range: '18"', A: 2, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Sustained Hits 1' },
+        { name: 'Shuriken Cannon (platform)', type: 'ranged', range: '24"', A: 3, skill: '3+', S: 6, AP: '-1', D: 2, keywords: 'Sustained Hits 1' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 1, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Defenders of Fate: While within range of an objective, 5+ invulnerable save'],
+    },
+
+    // --- TRANSPORT ---
+    {
+      id: 8, name: 'Wave Serpent', section: 'transports', points: 125,
+      modelCount: 1, woundsPerModel: 13,
+      stats: { M: '14"', T: 9, Sv: '3+', InvSv: null, W: 13, Ld: '6+', OC: 3 },
+      weapons: [
+        { name: 'Twin Missile Launcher', type: 'ranged', range: '48"', A: 2, skill: '3+', S: 10, AP: '-2', D: 'D6', keywords: '' },
+        { name: 'Twin Shuriken Catapult', type: 'ranged', range: '18"', A: 4, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Sustained Hits 1' },
+        { name: 'Wraithbone Hull', type: 'melee', A: 3, skill: '4+', S: 6, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: [
+        'Transport: Capacity 12 Aeldari Infantry models',
+        'Wave Shield: Reduce incoming damage by 1 (min 1)',
+      ],
+    },
+
+    // --- OTHER DATASHEETS ---
+    {
+      id: 9, name: 'Dark Reapers', section: 'other', points: 90,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '6"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Reaper Launcher (x5)', type: 'ranged', range: '48"', A: 2, skill: '3+', S: 8, AP: '-2', D: 2, keywords: '' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 1, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Inescapable Accuracy: Ignore hit modifiers', 'Aspect Shrine Token'],
+    },
+    {
+      id: 10, name: 'Fire Dragons (A)', section: 'other', points: 120,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Dragon Fusion Gun (x4)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 9, AP: '-4', D: 'D6', keywords: 'Melta 2' },
+        { name: "Exarch's Dragon Fusion Gun", type: 'ranged', range: '12"', A: 2, skill: '3+', S: 9, AP: '-4', D: 'D6', keywords: 'Melta 2' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 1, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Assured Destruction: Re-roll damage vs Vehicles/Monsters', 'Aspect Shrine Token'],
+    },
+    {
+      id: 11, name: 'Fire Dragons (B)', section: 'other', points: 120,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Dragon Fusion Gun (x4)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 9, AP: '-4', D: 'D6', keywords: 'Melta 2' },
+        { name: "Exarch's Dragon Fusion Gun", type: 'ranged', range: '12"', A: 2, skill: '3+', S: 9, AP: '-4', D: 'D6', keywords: 'Melta 2' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 1, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Assured Destruction: Re-roll damage vs Vehicles/Monsters', 'Aspect Shrine Token'],
+    },
+    {
+      id: 12, name: 'Howling Banshees', section: 'other', points: 95,
+      modelCount: 5, woundsPerModel: 1,
+      stats: { M: '8"', T: 3, Sv: '4+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Shuriken Pistol (x5)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Banshee Blade (x5)', type: 'melee', A: 3, skill: '3+', S: 4, AP: '-3', D: 1, keywords: '' },
+      ],
+      abilities: ['Acrobatic: Advance and Charge', 'Banshee Mask: Enemy cannot fire Overwatch'],
+    },
+    {
+      id: 13, name: 'Rangers', section: 'other', points: 55,
+      modelCount: 5, woundsPerModel: 1,
+      stats: { M: '7"', T: 3, Sv: '5+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Long Rifle (x5)', type: 'ranged', range: '36"', A: 1, skill: '3+', S: 4, AP: '-1', D: 2, keywords: 'Heavy, Precision' },
+        { name: 'Shuriken Pistol (x5)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 1, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Cameleoline Cloaks: Benefit of cover even in the open', 'Heavy weapon bonus: +1 to hit if stationary'],
+    },
+    {
+      id: 14, name: 'Striking Scorpions (A)', section: 'other', points: 85,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Shuriken Pistol (x5)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Scorpion Chainsword (x5)', type: 'melee', A: 3, skill: '3+', S: 4, AP: '0', D: 1, keywords: 'Sustained Hits 1' },
+        { name: "Scorpion's Claw (Exarch)", type: 'melee', A: 4, skill: '3+', S: 6, AP: '-2', D: 2, keywords: '' },
+      ],
+      abilities: ['Infiltrators: Deploy outside your deployment zone (9"+ from enemy)', 'Aspect Shrine Token'],
+    },
+    {
+      id: 15, name: 'Striking Scorpions (B)', section: 'other', points: 85,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Shuriken Pistol (x5)', type: 'ranged', range: '12"', A: 1, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Pistol, Sustained Hits 1' },
+        { name: 'Scorpion Chainsword (x5)', type: 'melee', A: 3, skill: '3+', S: 4, AP: '0', D: 1, keywords: 'Sustained Hits 1' },
+        { name: "Scorpion's Claw (Exarch)", type: 'melee', A: 4, skill: '3+', S: 6, AP: '-2', D: 2, keywords: '' },
+      ],
+      abilities: ['Infiltrators: Deploy outside your deployment zone (9"+ from enemy)', 'Aspect Shrine Token'],
+    },
+    {
+      id: 16, name: 'Warp Spiders (A)', section: 'other', points: 105,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Death Spinner (x4)', type: 'ranged', range: '12"', A: 2, skill: '3+', S: 5, AP: '0', D: 1, keywords: 'Devastating Wounds' },
+        { name: "Exarch's Death Spinner", type: 'ranged', range: '12"', A: 3, skill: '3+', S: 5, AP: '0', D: 1, keywords: 'Devastating Wounds' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 2, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Flickerjump: After shooting, can redeploy anywhere 9"+ from enemies', 'Aspect Shrine Token'],
+    },
+    {
+      id: 17, name: 'Warp Spiders (B)', section: 'other', points: 105,
+      modelCount: 5, woundsPerModel: 1, hasToken: true,
+      stats: { M: '7"', T: 3, Sv: '3+', InvSv: null, W: 1, Ld: '6+', OC: 1 },
+      weapons: [
+        { name: 'Death Spinner (x4)', type: 'ranged', range: '12"', A: 2, skill: '3+', S: 5, AP: '0', D: 1, keywords: 'Devastating Wounds' },
+        { name: "Exarch's Death Spinner", type: 'ranged', range: '12"', A: 3, skill: '3+', S: 5, AP: '0', D: 1, keywords: 'Devastating Wounds' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 2, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Flickerjump: After shooting, can redeploy anywhere 9"+ from enemies', 'Aspect Shrine Token'],
+    },
+    {
+      id: 18, name: 'Windriders (A)', section: 'other', points: 80,
+      modelCount: 3, woundsPerModel: 2,
+      stats: { M: '16"', T: 4, Sv: '3+', InvSv: null, W: 2, Ld: '6+', OC: 2 },
+      weapons: [
+        { name: 'Twin Shuriken Catapult (x3)', type: 'ranged', range: '18"', A: 4, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Sustained Hits 1' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 3, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Swift Assault: Advance and still shoot (with -1 to hit)'],
+    },
+    {
+      id: 19, name: 'Windriders (B)', section: 'other', points: 80,
+      modelCount: 3, woundsPerModel: 2,
+      stats: { M: '16"', T: 4, Sv: '3+', InvSv: null, W: 2, Ld: '6+', OC: 2 },
+      weapons: [
+        { name: 'Twin Shuriken Catapult (x3)', type: 'ranged', range: '18"', A: 4, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Sustained Hits 1' },
+        { name: 'Close Combat Weapon', type: 'melee', A: 3, skill: '3+', S: 3, AP: '0', D: 1, keywords: '' },
+      ],
+      abilities: ['Swift Assault: Advance and still shoot (with -1 to hit)'],
+    },
+    {
+      id: 20, name: 'Wraithlord', section: 'other', points: 140,
+      modelCount: 1, woundsPerModel: 10,
+      stats: { M: '8"', T: 11, Sv: '3+', InvSv: null, W: 10, Ld: '6+', OC: 3 },
+      weapons: [
+        { name: 'Missile Launcher (x2)', type: 'ranged', range: '48"', A: 2, skill: '3+', S: 10, AP: '-2', D: 'D6', keywords: '' },
+        { name: 'Shuriken Catapult (x2)', type: 'ranged', range: '18"', A: 2, skill: '3+', S: 4, AP: '-1', D: 1, keywords: 'Sustained Hits 1' },
+        { name: 'Wraithbone Fists', type: 'melee', A: 4, skill: '3+', S: 7, AP: '-2', D: 2, keywords: '' },
+      ],
+      abilities: ['Fading Wraith: -1 to hit this model (ranged attacks)'],
+    },
+  ];
+
+  // ====== PHASE CHECKLISTS ======
+  const CHECKLISTS = {
+    Command: [
+      { id: 'c1', text: 'Roll Strands of Fate dice (use roller above)', aeldari: true, tip: 'Roll D6s, keep any to substitute for rolls this round' },
+      { id: 'c2', text: 'Gain 1 CP', tip: 'First turn player going first: only 1CP. Going second gets 2CP on first round' },
+      { id: 'c3', text: 'Battle-shock tests', tip: 'Units below half starting strength: roll 2D6. If result ≤ Leadership value, unit is Battle-shocked (OC 0, no stratagems)' },
+      { id: 'c4', text: 'Resolve Command Phase abilities', tip: 'Farseer aura, Spiritseer mark, Phoenix Lord buffs' },
+    ],
+    Movement: [
+      { id: 'm1', text: 'Check which units to move (M value)' },
+      { id: 'm2', text: 'Disembark from transports FIRST', tip: 'Units must disembark before the transport moves. Within 3" of transport' },
+      { id: 'm3', text: 'Move units up to their Movement value' },
+      { id: 'm4', text: 'Declare Advances (M + D6")', tip: 'Cannot shoot or charge this turn unless ability allows. Howling Banshees CAN charge after advancing' },
+      { id: 'm5', text: 'Fall Back if needed', tip: 'Units in Engagement Range can fall back. Cannot shoot or charge unless ability allows' },
+      { id: 'm6', text: 'Deep Strike / Reinforcements', tip: 'Not available Round 1. Must be 9"+ from enemies. Striking Scorpions: Infiltrate during deployment' },
+      { id: 'm7', text: 'Warp Spiders: Plan Flickerjump after shooting', aeldari: true },
+      { id: 'm8', text: 'Windriders are FAST (M16") — use for objectives', aeldari: true },
+    ],
+    Shooting: [
+      { id: 's1', text: 'Select unit to shoot with' },
+      { id: 's2', text: 'Check eligibility', tip: 'Did it Advance? Fall Back? Battle-shocked? Some restrictions apply' },
+      { id: 's3', text: 'Declare targets for each weapon' },
+      { id: 's4', text: 'Roll to Hit (compare to BS)', tip: 'Unmodified 6 always hits, unmodified 1 always misses' },
+      { id: 's5', text: 'Roll to Wound (S vs T)', tip: 'S≥2T=2+, S>T=3+, S=T=4+, S<T=5+, S≤½T=6+' },
+      { id: 's6', text: 'Opponent makes saves (Sv + AP)', tip: 'Invulnerable saves are NOT modified by AP' },
+      { id: 's7', text: 'Apply damage & remove casualties' },
+      { id: 's8', text: 'Sustained Hits 1 on ALL Shuriken weapons!', aeldari: true, tip: 'Unmodified hit of 6 = 1 extra hit' },
+      { id: 's9', text: 'Fire Dragons: Melta 2 within half range', aeldari: true, tip: 'Within 6": +2 to damage roll' },
+      { id: 's10', text: 'Use Strands of Fate for critical rolls', aeldari: true },
+      { id: 's11', text: 'Warp Spiders: Flickerjump after shooting', aeldari: true, tip: 'Redeploy 9"+ from enemies after this unit shoots' },
+    ],
+    Charge: [
+      { id: 'ch1', text: 'Select unit to charge (must be within 12" of target)' },
+      { id: 'ch2', text: 'Declare target(s) for the charge' },
+      { id: 'ch3', text: 'Opponent may fire Overwatch (1CP)', tip: 'Only hits on 6s. Howling Banshees PREVENT Overwatch!' },
+      { id: 'ch4', text: 'Roll 2D6 for charge distance' },
+      { id: 'ch5', text: 'Move into Engagement Range (1") of ALL declared targets', tip: 'If you can\'t reach all targets, the charge fails' },
+      { id: 'ch6', text: 'Howling Banshees: Can charge after Advancing!', aeldari: true },
+      { id: 'ch7', text: 'Use Strands of Fate for charge roll', aeldari: true },
+    ],
+    Fight: [
+      { id: 'f1', text: 'Charging units fight first (you pick order)' },
+      { id: 'f2', text: 'Then alternate: opponent picks one, you pick one' },
+      { id: 'f3', text: 'Pile In: Move up to 3" toward nearest enemy model' },
+      { id: 'f4', text: 'Make melee attacks (compare to WS)' },
+      { id: 'f5', text: 'Roll to Wound, saves, apply damage' },
+      { id: 'f6', text: 'Consolidate: Move up to 3" toward nearest enemy' },
+      { id: 'f7', text: 'Jain Zar: War Shout — enemies within 6" get -1 to hit', aeldari: true },
+      { id: 'f8', text: 'Striking Scorpions: Sustained Hits 1 on chainswords', aeldari: true },
+      { id: 'f9', text: 'Counter-offensive stratagem (1CP): fight with a unit after enemy fights', tip: 'Use this to interrupt enemy fight sequence' },
+    ],
+  };
+
+  return {
+    // --- State ---
+    round: 1,
+    phase: 0,
+    isMyTurn: true,
+    playerCP: 0,
+    opponentCP: 0,
+    playerVP: 0,
+    opponentVP: 0,
+    expandedUnit: null,
+    showRef: false,
+    showSaved: false,
+    checked: {},
+
+    // Strands of Fate
+    strandsPool: [],
+    strandsCount: 12,
+    strandsMode: 'idle', // idle | selecting | ready
+
+    // Constants
+    phases: PHASES,
+
+    // Units (deep copy so we can mutate)
+    units: UNITS.map(u => ({
+      ...u,
+      maxWounds: u.modelCount * u.woundsPerModel,
+      currentWounds: u.modelCount * u.woundsPerModel,
+      battleShocked: false,
+    })),
+
+    // --- Computed ---
+    get currentChecklist() {
+      return CHECKLISTS[this.phases[this.phase]] || [];
+    },
+
+    get unitSections() {
+      return [
+        { label: 'Characters', color: 'text-purple-400', units: this.units.filter(u => u.section === 'characters') },
+        { label: 'Battleline', color: 'text-blue-400', units: this.units.filter(u => u.section === 'battleline') },
+        { label: 'Transports', color: 'text-teal-400', units: this.units.filter(u => u.section === 'transports') },
+        { label: 'Other', color: 'text-gray-400', units: this.units.filter(u => u.section === 'other') },
+      ];
+    },
+
+    // --- Methods ---
+    init() {
+      this.loadGame();
+    },
+
+    nextPhase() {
+      if (this.phase < 4) {
+        this.phase++;
+        this.autosave();
+      }
+    },
+
+    prevPhase() {
+      if (this.phase > 0) {
+        this.phase--;
+        this.autosave();
+      }
+    },
+
+    toggleTurn() {
+      if (this.isMyTurn) {
+        this.isMyTurn = false;
+      } else {
+        this.isMyTurn = true;
+        this.round++;
+      }
+      this.phase = 0;
+      this.checked = {};
+      this.autosave();
+    },
+
+    endTurn() {
+      this.toggleTurn();
+    },
+
+    // Strands of Fate
+    rollStrands() {
+      this.strandsPool = [];
+      for (let i = 0; i < this.strandsCount; i++) {
+        this.strandsPool.push({
+          value: Math.floor(Math.random() * 6) + 1,
+          kept: false,
+          used: false,
+        });
+      }
+      this.strandsMode = 'selecting';
+    },
+
+    confirmStrands() {
+      this.strandsPool = this.strandsPool.filter(d => d.kept);
+      this.strandsMode = 'ready';
+      this.autosave();
+    },
+
+    // Unit wounds
+    damageUnit(unit, amount) {
+      unit.currentWounds = Math.max(0, unit.currentWounds - amount);
+      this.autosave();
+    },
+
+    healUnit(unit, amount) {
+      unit.currentWounds = Math.min(unit.maxWounds, unit.currentWounds + amount);
+      this.autosave();
+    },
+
+    woundPercent(unit) {
+      return (unit.currentWounds / unit.maxWounds) * 100;
+    },
+
+    woundColor(unit) {
+      const pct = this.woundPercent(unit);
+      if (pct > 50) return 'bg-emerald-500';
+      if (pct > 25) return 'bg-amber-500';
+      if (pct > 0) return 'bg-red-500';
+      return 'bg-gray-700';
+    },
+
+    // Persistence
+    autosave() {
+      this.saveGame();
+      this.showSaved = true;
+      setTimeout(() => this.showSaved = false, 1200);
+    },
+
+    saveGame() {
+      const state = {
+        round: this.round,
+        phase: this.phase,
+        isMyTurn: this.isMyTurn,
+        playerCP: this.playerCP,
+        opponentCP: this.opponentCP,
+        playerVP: this.playerVP,
+        opponentVP: this.opponentVP,
+        checked: this.checked,
+        strandsPool: this.strandsPool,
+        strandsMode: this.strandsMode,
+        strandsCount: this.strandsCount,
+        expandedUnit: this.expandedUnit,
+        units: this.units.map(u => ({
+          id: u.id,
+          currentWounds: u.currentWounds,
+          battleShocked: u.battleShocked,
+        })),
+      };
+      localStorage.setItem('wh40k-aeldari', JSON.stringify(state));
+    },
+
+    loadGame() {
+      try {
+        const raw = localStorage.getItem('wh40k-aeldari');
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        this.round = s.round ?? 1;
+        this.phase = s.phase ?? 0;
+        this.isMyTurn = s.isMyTurn ?? true;
+        this.playerCP = s.playerCP ?? 0;
+        this.opponentCP = s.opponentCP ?? 0;
+        this.playerVP = s.playerVP ?? 0;
+        this.opponentVP = s.opponentVP ?? 0;
+        this.checked = s.checked ?? {};
+        this.strandsPool = s.strandsPool ?? [];
+        this.strandsMode = s.strandsMode ?? 'idle';
+        this.strandsCount = s.strandsCount ?? 12;
+        this.expandedUnit = s.expandedUnit ?? null;
+        if (s.units) {
+          s.units.forEach(su => {
+            const unit = this.units.find(u => u.id === su.id);
+            if (unit) {
+              unit.currentWounds = su.currentWounds;
+              unit.battleShocked = su.battleShocked;
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Failed to load save:', e);
+      }
+    },
+
+    resetGame() {
+      if (confirm('Reset game? All tracking will be lost.')) {
+        localStorage.removeItem('wh40k-aeldari');
+        location.reload();
+      }
+    },
+  };
+}
+</script>
+
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
+</body>
+</html>
